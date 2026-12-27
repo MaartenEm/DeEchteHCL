@@ -1774,7 +1774,7 @@
       // Keep the browser address bar URL hash updated with the latest snapshot
       try {
         const hashData = encodeStateToHash(window.tableState);
-        if (hashData && hashData.length < 1800) {
+        if (hashData && hashData.length < 60000) {
           window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#state=${hashData}`);
         }
       } catch (e) {}
