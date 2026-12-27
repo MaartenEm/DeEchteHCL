@@ -914,7 +914,7 @@
       try {
         const snapshot = {
           ...state,
-          buyinHistory: (state.buyinHistory || []).slice(0, 60)
+          buyinHistory: (state.buyinHistory || []).slice(0, 200)
         };
         const json = JSON.stringify(snapshot);
         const bytes = new TextEncoder().encode(json);
@@ -1302,8 +1302,8 @@
 
       if (historyMap.size !== (local.buyinHistory || []).length || stateChanged) {
         const mergedHistory = Array.from(historyMap.values()).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-        // Keep up to 80 recent entries so the JSON payload stays well under ntfy's 4KB inline limit
-        local.buyinHistory = mergedHistory.slice(0, 80);
+        // Keep up to 200 recent entries
+        local.buyinHistory = mergedHistory.slice(0, 200);
       }
 
       // 5. Merge Seated Players individually by ID using monotonic revision counter (immune to device clock skew)
@@ -1630,7 +1630,7 @@
 
       const wireState = {
         ...window.tableState,
-        buyinHistory: (window.tableState.buyinHistory || []).slice(0, 55)
+        buyinHistory: (window.tableState.buyinHistory || []).slice(0, 200)
       };
       const jsonStr = JSON.stringify(wireState);
 
@@ -1677,7 +1677,7 @@
 
       const wireState = {
         ...window.tableState,
-        buyinHistory: (window.tableState.buyinHistory || []).slice(0, 55)
+        buyinHistory: (window.tableState.buyinHistory || []).slice(0, 200)
       };
       const jsonStr = JSON.stringify(wireState);
 
