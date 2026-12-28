@@ -525,13 +525,51 @@
             </div>
           </div>
 
-          <!-- Anonymous Biggest Loss Ever Card -->
-          <div class="bg-zinc-900/90 border border-rose-500/40 rounded-2xl p-6 shadow-xl relative overflow-hidden flex flex-col justify-between">
+          <!-- Anonymous Biggest Amount on the Table Ever Card -->
+          <div class="bg-zinc-900/90 border border-emerald-500/40 rounded-2xl p-6 shadow-xl relative overflow-hidden flex flex-col justify-between">
             <div class="flex items-center justify-between mb-4">
               <div class="flex items-center space-x-3">
-                <div class="w-12 h-12 rounded-xl bg-rose-500/20 border border-rose-400/50 flex items-center justify-center text-rose-300 text-2xl">
-                  🩸
+                <div class="w-12 h-12 rounded-xl bg-emerald-500/20 border border-emerald-400/50 flex items-center justify-center text-emerald-300 text-2xl">
+                  🏆
                 </div>
+                <div>
+                  <span class="text-xs uppercase tracking-wider text-emerald-300 font-bold block">Biggest Amount on Table</span>
+                  <span class="text-xs text-gray-400">Highest total buy-ins in play in one night</span>
+                </div>
+              </div>
+            </div>
+            
+            <div class="py-2">
+              <div id="hofBiggestTableAmt" class="text-3xl sm:text-4xl font-mono font-extrabold text-emerald-400 tracking-tight">€0.00</div>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs text-gray-400">
+              <span>Record Log:</span>
+              <span id="hofBiggestTableDate" class="font-medium text-gray-300">-</span>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Manual Adjustments Section -->
+        <div class="bg-zinc-950/80 border border-white/10 rounded-xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="text-sm font-bold text-amber-200 uppercase tracking-wide">Manual Record Calibration</h3>
+            <span class="text-xs text-gray-400">Synchronized across connected devices</span>
+          </div>
+
+          <form id="hofForm" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="bg-zinc-900/90 border border-white/10 p-3.5 rounded-xl space-y-2">
+              <label class="text-xs text-amber-300 font-bold block">Biggest Buy-in Amount (<span class="currencySymbol">€</span>)</label>
+              <input type="number" step="any" min="0" id="hofInputBuyinAmt" class="w-full bg-zinc-800 border border-white/15 rounded-lg px-3 py-2 text-sm text-gold-400 font-bold font-mono focus:outline-none focus:ring-1 focus:ring-gold-400">
+              <input type="text" id="hofInputBuyinDate" placeholder="Date / Note (e.g. Session #5)" class="w-full bg-zinc-800 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-gray-300 focus:outline-none">
+            </div>
+
+            <div class="bg-zinc-900/90 border border-white/10 p-3.5 rounded-xl space-y-2">
+              <label class="text-xs text-emerald-300 font-bold block">Biggest Amount on Table (<span class="currencySymbol">€</span>)</label>
+              <input type="number" step="any" min="0" id="hofInputTableAmt" class="w-full bg-zinc-800 border border-white/15 rounded-lg px-3 py-2 text-sm text-emerald-400 font-bold font-mono focus:outline-none focus:ring-1 focus:ring-emerald-400">
+              <input type="text" id="hofInputTableDate" placeholder="Date / Note (e.g. Session #4)" class="w-full bg-zinc-800 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-gray-300 focus:outline-none">
+            </div>
                 <div>
                   <span class="text-xs uppercase tracking-wider text-rose-300 font-bold block">Biggest Loss Ever</span>
                   <span class="text-xs text-gray-400">Single session maximum net deficit</span>
@@ -903,7 +941,7 @@
       removedPlayers: {},
       allTimeRecords: {
         biggestBuyin: { amount: 60, date: 'Oct 2026' },
-        biggestLoss: { amount: 41, date: 'Sep 2026' },
+        biggestTableAmount: { amount: 240, date: 'Sep 2026' },
         totalSessions: 3
       },
       version: 1,
@@ -1013,434 +1051,30 @@
       if (!window.tableState.allTimeRecords) {
         window.tableState.allTimeRecords = {
           biggestBuyin: { amount: 0, date: '' },
-          biggestLoss: { amount: 0, date: '' },
+          biggestTableAmount: { amount: 0, date: '' },
           totalSessions: 0
         };
       }
       const rec = window.tableState.allTimeRecords;
+      if (!rec.biggestTableAmount) {
+        rec.biggestTableAmount = { amount: 0, date: '' };
+      }
       const todayStr = new Date().toLocaleDateString([], { month: 'short', year: 'numeric' });
 
+      let totalTableBuyins = 0;
       window.tableState.players.forEach(p => {
         const totalBuy = p.buyins.reduce((a, b) => a + (parseFloat(b) || 0), 0);
+        totalTableBuyins += totalBuy;
         if (totalBuy > (parseFloat(rec.biggestBuyin.amount) || 0)) {
           rec.biggestBuyin.amount = Math.round(totalBuy * 100) / 100;
           rec.biggestBuyin.date = todayStr;
         }
-        if (p.hasCashedOut) {
-          const net = getPlayerNet(p);
-          if (net < 0) {
-            const lossAmt = Math.abs(net);
-            if (lossAmt > (parseFloat(rec.biggestLoss.amount) || 0)) {
-              rec.biggestLoss.amount = Math.round(lossAmt * 100) / 100;
-              rec.biggestLoss.date = todayStr;
-            }
-          }
-        }
-      });
-    }
-
-    function computeOptimalSettlement() {
-      const activePlayers = window.tableState.players.filter(p => p.hasCashedOut);
-      if (activePlayers.length === 0) return [];
-
-      const transactions = [];
-      const mode = window.tableState.settlementMode || 'HOUSE';
-      const perPersonRake = window.tableState.rakeEnabled ? (parseFloat(window.tableState.rakePerPerson) || 0) : 0;
-      const totalRakePool = window.tableState.players.length * perPersonRake;
-
-      if (mode === 'HOUSE') {
-        const losers = [];
-        const winners = [];
-
-        window.tableState.players.forEach(p => {
-          if (!p.hasCashedOut) return;
-          const net = getPlayerNet(p);
-          if (net < -0.009) {
-            losers.push({ name: p.name, amount: Math.abs(net) });
-          } else if (net > 0.009) {
-            winners.push({ name: p.name, amount: net });
-          }
-        });
-
-        losers.sort((a, b) => b.amount - a.amount);
-        winners.sort((a, b) => b.amount - a.amount);
-
-        losers.forEach(l => {
-          transactions.push({
-            from: l.name,
-            to: '🏦 House Account',
-            amount: Math.round(l.amount * 100) / 100
-          });
-        });
-
-        winners.forEach(w => {
-          transactions.push({
-            from: '🏦 House Account',
-            to: w.name,
-            amount: Math.round(w.amount * 100) / 100
-          });
-        });
-
-        return transactions;
-      }
-
-      // Peer-to-Peer Greedy Settlement
-      let debtors = [];
-      let creditors = [];
-
-      window.tableState.players.forEach(p => {
-        if (!p.hasCashedOut) return;
-        const net = getPlayerNet(p);
-        if (net < -0.009) {
-          debtors.push({ name: p.name, amount: Math.abs(net) });
-        } else if (net > 0.009) {
-          creditors.push({ name: p.name, amount: net });
-        }
       });
 
-      // If House Account is the rake collector, include the House Account as a creditor for the rake pool in P2P mode
-      if (window.tableState.rakeEnabled && window.tableState.rakeCollector === 'HOUSE' && totalRakePool > 0.009) {
-        creditors.push({ name: '🏦 House Account (Rake)', amount: totalRakePool });
-      }
-
-      debtors.sort((a, b) => b.amount - a.amount);
-      creditors.sort((a, b) => b.amount - a.amount);
-
-      let i = 0;
-      let j = 0;
-
-      while (i < debtors.length && j < creditors.length) {
-        const pay = Math.min(debtors[i].amount, creditors[j].amount);
-        if (pay > 0.009) {
-          transactions.push({
-            from: debtors[i].name,
-            to: creditors[j].name,
-            amount: Math.round(pay * 100) / 100
-          });
-        }
-        debtors[i].amount -= pay;
-        creditors[j].amount -= pay;
-
-        if (debtors[i].amount < 0.009) i++;
-        if (creditors[j].amount < 0.009) j++;
-      }
-
-      return transactions;
-    }
-
-    window.setSettlementMode = function(mode) {
-      window.tableState.settlementMode = mode;
-      touchSettings();
-      broadcastStateChange();
-      showToast(mode === 'HOUSE' ? 'Switched to Central House Bank' : 'Switched to Peer-to-Peer Settlement', mode === 'HOUSE' ? '🏦' : '🤝');
-    };
-
-    function saveToLocalStorage() {
-      try {
-        localStorage.setItem(`poker_table_${activeRoomCode}`, JSON.stringify(window.tableState));
-      } catch (e) {}
-    }
-
-    function loadFromLocalStorage() {
-      try {
-        const local = localStorage.getItem(`poker_table_${activeRoomCode}`);
-        if (local) {
-          const parsed = JSON.parse(local);
-          if (parsed && typeof parsed === 'object') {
-            window.tableState = { ...window.tableState, ...parsed };
-            if (!Array.isArray(window.tableState.buyinHistory)) {
-              window.tableState.buyinHistory = [];
-            }
-            if (!window.tableState.removedPlayers || typeof window.tableState.removedPlayers !== 'object') {
-              window.tableState.removedPlayers = {};
-            }
-            if (Array.isArray(window.tableState.players)) {
-              window.tableState.players.forEach(p => {
-                if (typeof p.updatedAt !== 'number') p.updatedAt = 1;
-                if (typeof p.rev !== 'number') p.rev = 1;
-              });
-            }
-          }
-        }
-      } catch (e) {}
-    }
-
-    function setSyncStatus(isLive, message) {
-      const syncStatusText = document.getElementById('syncStatusText');
-      const syncStatusIndicator = document.getElementById('syncStatusIndicator');
-      const roleBadge = document.getElementById('headerRoleBadge');
-      const footerMode = document.getElementById('footerSyncModeText');
-      const footerPeers = document.getElementById('footerPeerCount');
-
-      if (syncStatusText) syncStatusText.innerText = message;
-      if (syncStatusIndicator) {
-        syncStatusIndicator.className = isLive 
-          ? "inline-block w-2 h-2 rounded-full bg-emerald-400" 
-          : "inline-block w-2 h-2 rounded-full bg-amber-400";
-      }
-      if (roleBadge) {
-        roleBadge.innerText = isLive ? "LIVE SYNC" : "CONNECTING";
-        roleBadge.className = isLive 
-          ? "text-[10px] tracking-wider font-sans font-extrabold bg-emerald-950/80 border border-emerald-500 text-emerald-300 px-2 py-0.5 rounded-full uppercase" 
-          : "text-[10px] tracking-wider font-sans font-extrabold bg-zinc-800 border border-zinc-700 text-amber-300 px-2 py-0.5 rounded-full uppercase";
-      }
-      if (footerMode) footerMode.innerText = isLive ? "Real-Time WebSocket & Mesh Active" : "Connecting to Table Network...";
-      if (footerPeers) footerPeers.innerText = `Room: ${activeRoomCode}`;
-    }
-
-    // Deterministic Conflict-Free Merger across multiple devices
-    function applyRemoteState(incomingState) {
-      if (!incomingState || typeof incomingState !== 'object') return false;
-      if (incomingState.room && incomingState.room !== activeRoomCode) return false;
-
-      const local = window.tableState;
-      const localEpoch = local.sessionEpoch || 1;
-      const remoteEpoch = incomingState.sessionEpoch || 1;
-
-      // Ignore states from an older reset session
-      if (remoteEpoch < localEpoch) {
-        return false;
-      }
-
-      // If remote device triggered a New Game Reset (higher sessionEpoch), adopt the reset cleanly
-      if (remoteEpoch > localEpoch) {
-        window.tableState = {
-          ...local,
-          ...incomingState,
-          removedPlayers: incomingState.removedPlayers || {}
-        };
-        saveToLocalStorage();
-        renderAll();
-        return true;
-      }
-
-      let stateChanged = false;
-
-      // 1. Merge Table Settings using clock-skew-safe revision numbers (with timestamp tie-breaker)
-      const localSettingsRev = local.settingsRev || 1;
-      const remoteSettingsRev = incomingState.settingsRev || 1;
-      const localSettingsTs = local.settingsUpdatedAt || 0;
-      const remoteSettingsTs = incomingState.settingsUpdatedAt || incomingState.lastUpdated || 0;
-      if (remoteSettingsRev > localSettingsRev || (remoteSettingsRev === localSettingsRev && remoteSettingsTs > localSettingsTs)) {
-        if (typeof incomingState.defaultBuyin !== 'undefined') local.defaultBuyin = incomingState.defaultBuyin;
-        if (typeof incomingState.rakeEnabled !== 'undefined') local.rakeEnabled = incomingState.rakeEnabled;
-        if (typeof incomingState.rakePerPerson !== 'undefined') local.rakePerPerson = incomingState.rakePerPerson;
-        if (typeof incomingState.rakeCollector !== 'undefined') local.rakeCollector = incomingState.rakeCollector;
-        if (typeof incomingState.settlementMode !== 'undefined') local.settlementMode = incomingState.settlementMode;
-        local.settingsRev = Math.max(localSettingsRev, remoteSettingsRev);
-        local.settingsUpdatedAt = Math.max(localSettingsTs, remoteSettingsTs);
-        stateChanged = true;
-      }
-
-      // 2. Merge All-Time Records (always keep highest records & session count)
-      if (incomingState.allTimeRecords) {
-        if (!local.allTimeRecords) {
-          local.allTimeRecords = incomingState.allTimeRecords;
-          stateChanged = true;
-        } else {
-          const remRec = incomingState.allTimeRecords;
-          const locRec = local.allTimeRecords;
-          const remRecTs = incomingState.recordsUpdatedAt || 0;
-          const locRecTs = local.recordsUpdatedAt || 0;
-
-          if (remRecTs > locRecTs) {
-            local.allTimeRecords = JSON.parse(JSON.stringify(remRec));
-            local.recordsUpdatedAt = remRecTs;
-            stateChanged = true;
-          } else {
-            if ((parseFloat(remRec.biggestBuyin?.amount) || 0) > (parseFloat(locRec.biggestBuyin?.amount) || 0)) {
-              locRec.biggestBuyin = { ...remRec.biggestBuyin };
-              stateChanged = true;
-            }
-            if ((parseFloat(remRec.biggestLoss?.amount) || 0) > (parseFloat(locRec.biggestLoss?.amount) || 0)) {
-              locRec.biggestLoss = { ...remRec.biggestLoss };
-              stateChanged = true;
-            }
-            if ((remRec.totalSessions || 0) > (locRec.totalSessions || 0)) {
-              locRec.totalSessions = remRec.totalSessions;
-              stateChanged = true;
-            }
-          }
-        }
-      }
-
-      // 3. Merge Removed Players Tombstones
-      const mergedRemoved = { ...(local.removedPlayers || {}) };
-      if (incomingState.removedPlayers && typeof incomingState.removedPlayers === 'object') {
-        for (const [pid, delTs] of Object.entries(incomingState.removedPlayers)) {
-          if (!mergedRemoved[pid] || delTs > mergedRemoved[pid]) {
-            mergedRemoved[pid] = delTs;
-            stateChanged = true;
-          }
-        }
-      }
-      local.removedPlayers = mergedRemoved;
-
-      // 4. Merge Logbook Entries by unique ID (so no log ever disappears!)
-      const mergedClearedAt = Math.max(local.historyClearedAt || 0, incomingState.historyClearedAt || 0);
-      if (mergedClearedAt > (local.historyClearedAt || 0)) {
-        local.historyClearedAt = mergedClearedAt;
-        stateChanged = true;
-      }
-
-      const historyMap = new Map();
-      (local.buyinHistory || []).forEach(entry => {
-        if (entry && entry.id && (entry.timestamp || 0) > mergedClearedAt) {
-          historyMap.set(entry.id, entry);
-        }
-      });
-
-      const prevHistorySize = historyMap.size;
-      (incomingState.buyinHistory || []).forEach(entry => {
-        if (entry && entry.id && (entry.timestamp || 0) > mergedClearedAt) {
-          if (!historyMap.has(entry.id)) {
-            historyMap.set(entry.id, entry);
-            stateChanged = true;
-          }
-        }
-      });
-
-      if (historyMap.size !== (local.buyinHistory || []).length || stateChanged) {
-        const mergedHistory = Array.from(historyMap.values()).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-        // Keep up to 200 recent entries
-        local.buyinHistory = mergedHistory.slice(0, 200);
-      }
-
-      // 5. Merge Seated Players individually by ID using monotonic revision counter (immune to device clock skew)
-      const localPlayersMap = new Map();
-      (local.players || []).forEach(p => {
-        const delTs = mergedRemoved[p.id] || 0;
-        if ((p.updatedAt || 1) >= delTs) {
-          localPlayersMap.set(p.id, p);
-        } else {
-          stateChanged = true;
-        }
-      });
-
-      (incomingState.players || []).forEach(remP => {
-        if (!remP || !remP.id) return;
-        const delTs = mergedRemoved[remP.id] || 0;
-        const remTs = remP.updatedAt || incomingState.lastUpdated || 1;
-        if (remTs < delTs) return; // Player was deleted more recently
-
-        const locP = localPlayersMap.get(remP.id);
-        if (!locP) {
-          localPlayersMap.set(remP.id, JSON.parse(JSON.stringify(remP)));
-          stateChanged = true;
-        } else {
-          const remRev = remP.rev || 1;
-          const locRev = locP.rev || 1;
-          const locTs = locP.updatedAt || 1;
-
-          let takeRemote = false;
-          if (remRev > locRev) {
-            takeRemote = true;
-          } else if (remRev === locRev) {
-            const remBuyLen = Array.isArray(remP.buyins) ? remP.buyins.length : 0;
-            const locBuyLen = Array.isArray(locP.buyins) ? locP.buyins.length : 0;
-            if (remBuyLen > locBuyLen) {
-              takeRemote = true;
-            } else if (remBuyLen === locBuyLen && remTs > locTs) {
-              takeRemote = true;
-            }
-          }
-
-          if (takeRemote) {
-            const existingChanged = JSON.stringify(locP) !== JSON.stringify(remP);
-            if (existingChanged) {
-              localPlayersMap.set(remP.id, JSON.parse(JSON.stringify(remP)));
-              stateChanged = true;
-            }
-          }
-        }
-      });
-
-      const mergedPlayersList = Array.from(localPlayersMap.values());
-      if (mergedPlayersList.length !== (local.players || []).length) {
-        stateChanged = true;
-      }
-      local.players = mergedPlayersList;
-
-      // Update version and timestamp watermarks
-      const maxVer = Math.max(local.version || 1, incomingState.version || 1);
-      const maxUpdated = Math.max(local.lastUpdated || 1, incomingState.lastUpdated || 1);
-      if (maxVer !== local.version || maxUpdated !== local.lastUpdated) {
-        local.version = maxVer;
-        local.lastUpdated = maxUpdated;
-      }
-
-      if (stateChanged) {
-        syncAllTimeRecordsFromCurrent();
-        saveToLocalStorage();
-        renderAll();
-      }
-      return stateChanged;
-    }
-
-    function getNtfyTopic() {
-      return `poker_table_${activeRoomCode.toLowerCase().replace(/[^a-z0-9_-]/g, '')}`;
-    }
-
-    function getCurrentGateway() {
-      return SYNC_GATEWAYS[currentGatewayIndex % SYNC_GATEWAYS.length];
-    }
-
-    function rotateGateway() {
-      currentGatewayIndex = (currentGatewayIndex + 1) % SYNC_GATEWAYS.length;
-    }
-
-    // High-performance real-time WebSocket connection
-    function connectWebSocket() {
-      if (typeof mqtt === 'undefined') return;
-      if (mqttClient) {
-        try { mqttClient.end(true); } catch (e) {}
-        mqttClient = null;
-      }
-
-      const brokerUrl = WS_BROKERS[currentBrokerIndex % WS_BROKERS.length];
-      const topic = `pokerog/${activeRoomCode.toLowerCase()}/state`;
-
-      try {
-        mqttClient = mqtt.connect(brokerUrl, {
-          clientId: `poker_${deviceClientId}_${Math.random().toString(36).slice(2, 6)}`,
-          clean: true,
-          connectTimeout: 5000,
-          reconnectPeriod: 3000
-        });
-
-        mqttClient.on('connect', () => {
-          consecutiveNetworkErrors = 0;
-          lastNetworkActivity = Date.now();
-          setSyncStatus(true, "Live Synced (Real-Time)");
-          mqttClient.subscribe(topic, { qos: 1 });
-          // If we have local unsynced changes, push them immediately
-          if (localChangeGeneration > lastSyncedGeneration) {
-            flushPendingBroadcast();
-          }
-        });
-
-        mqttClient.on('message', (t, message) => {
-          if (t === topic) {
-            lastNetworkActivity = Date.now();
-            try {
-              const str = message.toString();
-              const parsed = JSON.parse(str);
-              if (parsed && parsed.senderId !== deviceClientId) {
-                applyRemoteState(parsed.payload || parsed);
-              }
-            } catch (err) {}
-          }
-        });
-
-        mqttClient.on('error', () => {
-          currentBrokerIndex = (currentBrokerIndex + 1) % WS_BROKERS.length;
-        });
-
-        mqttClient.on('close', () => {
-          // Reconnect logic is handled by mqtt client
-        });
-      } catch (e) {
-        currentBrokerIndex = (currentBrokerIndex + 1) % WS_BROKERS.length;
+      totalTableBuyins = Math.round(totalTableBuyins * 100) / 100;
+      if (totalTableBuyins > (parseFloat(rec.biggestTableAmount.amount) || 0)) {
+        rec.biggestTableAmount.amount = totalTableBuyins;
+        rec.biggestTableAmount.date = todayStr;
       }
     }
 
@@ -1467,17 +1101,17 @@
       try {
         const res = await fetch(`${gateway}/${topic}/json?poll=1&since=${sinceWindow}`, { cache: 'no-store' });
         if (res.ok) {
-          consecutiveNetworkErrors = 0;
-          lastNetworkActivity = Date.now();
-          const text = await res.text();
-          if (text) {
-            const lines = text.trim().split('\n');
-            for (const line of lines) {
-              if (!line) continue;
-              try {
-                const obj = JSON.parse(line);
-                await extractAndApplyNtfyEvent(obj);
-              } catch (e) {}
+            if ((parseFloat(remRec.biggestBuyin?.amount) || 0) > (parseFloat(locRec.biggestBuyin?.amount) || 0)) {
+              locRec.biggestBuyin = { ...remRec.biggestBuyin };
+              stateChanged = true;
+            }
+            if ((parseFloat(remRec.biggestTableAmount?.amount) || 0) > (parseFloat(locRec.biggestTableAmount?.amount) || 0)) {
+              locRec.biggestTableAmount = { ...remRec.biggestTableAmount };
+              stateChanged = true;
+            }
+            if ((remRec.totalSessions || 0) > (locRec.totalSessions || 0)) {
+              locRec.totalSessions = remRec.totalSessions;
+              stateChanged = true;
             }
           }
           setSyncStatus(true, "Live Synced (Multi-Device)");
@@ -2543,24 +2177,27 @@
     }
 
     function renderRecordsTab() {
-      const rec = window.tableState.allTimeRecords;
+      const rec = window.tableState.allTimeRecords || {};
       const sym = window.tableState.currency;
 
-      document.getElementById('hofBiggestBuyinAmt').innerText = `${sym}${parseFloat(rec.biggestBuyin.amount || 0).toFixed(2)}`;
-      document.getElementById('hofBiggestBuyinDate').innerText = rec.biggestBuyin.date ? `Recorded: ${rec.biggestBuyin.date}` : 'No date recorded';
+      const buyinRec = rec.biggestBuyin || { amount: 0, date: '' };
+      const tableRec = rec.biggestTableAmount || { amount: 0, date: '' };
 
-      document.getElementById('hofBiggestLossAmt').innerText = `-${sym}${parseFloat(rec.biggestLoss.amount || 0).toFixed(2)}`;
-      document.getElementById('hofBiggestLossDate').innerText = rec.biggestLoss.date ? `Recorded: ${rec.biggestLoss.date}` : 'No date recorded';
+      document.getElementById('hofBiggestBuyinAmt').innerText = `${sym}${parseFloat(buyinRec.amount || 0).toFixed(2)}`;
+      document.getElementById('hofBiggestBuyinDate').innerText = buyinRec.date ? `Recorded: ${buyinRec.date}` : 'No date recorded';
+
+      document.getElementById('hofBiggestTableAmt').innerText = `${sym}${parseFloat(tableRec.amount || 0).toFixed(2)}`;
+      document.getElementById('hofBiggestTableDate').innerText = tableRec.date ? `Recorded: ${tableRec.date}` : 'No date recorded';
 
       const totalSessions = rec.totalSessions || 0;
       document.getElementById('allTimeGamesBadge').innerText = `${totalSessions} Session${totalSessions === 1 ? '' : 's'} Completed`;
       const nextNum = document.getElementById('nextSessionNumber');
       if (nextNum) nextNum.innerText = `#${totalSessions + 1}`;
 
-      document.getElementById('hofInputBuyinAmt').value = rec.biggestBuyin.amount || 0;
-      document.getElementById('hofInputBuyinDate').value = rec.biggestBuyin.date || '';
-      document.getElementById('hofInputLossAmt').value = rec.biggestLoss.amount || 0;
-      document.getElementById('hofInputLossDate').value = rec.biggestLoss.date || '';
+      document.getElementById('hofInputBuyinAmt').value = buyinRec.amount || 0;
+      document.getElementById('hofInputBuyinDate').value = buyinRec.date || '';
+      document.getElementById('hofInputTableAmt').value = tableRec.amount || 0;
+      document.getElementById('hofInputTableDate').value = tableRec.date || '';
     }
 
     function logBuyinEvent(playerName, amount, type = 'REBUY', totalAfter = 0) {
@@ -3207,13 +2844,13 @@
     window.resetAllTimeRecords = function() {
       askConfirmation({
         title: 'Reset All-Time Records?',
-        message: 'Reset Biggest Buy-in Ever, Biggest Loss Ever, and Total Sessions back to zero?',
+        message: 'Reset Biggest Buy-in Ever, Biggest Amount on Table, and Total Sessions back to zero?',
         icon: '🔄',
         confirmText: 'Reset to Zero',
         onConfirm: () => {
           window.tableState.allTimeRecords = {
             biggestBuyin: { amount: 0, date: '' },
-            biggestLoss: { amount: 0, date: '' },
+            biggestTableAmount: { amount: 0, date: '' },
             totalSessions: 0
           };
           window.tableState.recordsUpdatedAt = Date.now();
@@ -3580,8 +3217,8 @@
       }
 
       text += `\n*🏆 ALL-TIME RECORDS:*\n`;
-      text += `💰 Biggest Buy-in Ever: ${window.tableState.currency}${rec.biggestBuyin.amount}\n`;
-      text += `🩸 Biggest Loss Ever: -${window.tableState.currency}${rec.biggestLoss.amount}\n`;
+      text += `💰 Biggest Buy-in Ever: ${window.tableState.currency}${rec.biggestBuyin?.amount || 0}\n`;
+      text += `🏆 Biggest Amount on Table: ${window.tableState.currency}${rec.biggestTableAmount?.amount || 0}\n`;
 
       return text;
     }
@@ -3758,9 +3395,9 @@
           amount: parseFloat(document.getElementById('hofInputBuyinAmt').value) || 0,
           date: document.getElementById('hofInputBuyinDate').value.trim()
         };
-        window.tableState.allTimeRecords.biggestLoss = {
-          amount: parseFloat(document.getElementById('hofInputLossAmt').value) || 0,
-          date: document.getElementById('hofInputLossDate').value.trim()
+        window.tableState.allTimeRecords.biggestTableAmount = {
+          amount: parseFloat(document.getElementById('hofInputTableAmt').value) || 0,
+          date: document.getElementById('hofInputTableDate').value.trim()
         };
         window.tableState.recordsUpdatedAt = Date.now();
 
